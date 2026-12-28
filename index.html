@@ -1,0 +1,1263 @@
+<script>
+(() => {
+
+    document.title = "FLICK - Free Skate";
+
+    get("version").textContent =
+        "V4.0 — FREE SKATE";
+
+    get("instructions").textContent =
+        "↓ Push · Lean to turn · Tap to pop · ↑ Brake";
+
+    get("result").textContent = "FREE SKATE";
+
+    // =====================================
+    // OPEN WORLD SETTINGS
+    // =====================================
+
+    const gravity = 9.81;
+
+    const parkSize = 30;
+
+    const clamp = (n, a, b) =>
+        max(a, min(b, n));
+
+    let x = 0;
+    let z = -10;
+    let y = 0;
+
+    let yaw = 0;
+    let verticalSpeed = 0;
+    let pitch = 0;
+
+    let cameraY = 0;
+
+    let clock = 0;
+    let landed = -1;
+
+    // =====================================
+    // STEERING
+    // =====================================
+
+    let neutral = null;
+    let tilt = 0;
+    let lean = 0;
+    let lastTilt = 0;
+
+    const centerButton =
+        document.createElement("button");
+
+    centerButton.textContent = "Center Tilt";
+
+    centerButton.style.flex = "0.65";
+
+    get("enable").after(centerButton);
+
+    centerButton.onclick = () => {
+
+        neutral = null;
+
+        lean = 0;
+        tilt = 0;
+
+        get("feedback").textContent =
+            "Hold phone in riding position";
+    };
+
+    window.addEventListener(
+        "deviceorientation",
+        event => {
+
+            if (!motionEnabled) return;
+
+            if (
+                !Number.isFinite(event.beta) ||
+                !Number.isFinite(event.gamma)
+            ) {
+                return;
+            }
+
+            const angle = Math.asin(
+                clamp(
+                    cos(event.beta * RAD) *
+                    sin(event.gamma * RAD),
+                    -1,
+                    1
+                )
+            ) / RAD;
+
+            if (neutral === null) {
+
+                neutral = angle;
+
+                get("feedback").textContent =
+                    "Steering centered";
+            }
+
+            const delta = angle - neutral;
+
+            // Three-degree steering deadzone.
+
+            tilt =
+                Math.sign(delta) *
+                clamp(
+                    (abs(delta) - 3) / 17,
+                    0,
+                    1
+                );
+
+            lastTilt = performance.now();
+        }
+    );
+
+    // =====================================
+    // RIDEABLE RAMPS
+    // =====================================
+
+    // X position, Z position, size, height.
+
+    const banks = [
+
+        [0, 4, 4, 1.15],
+
+        [-13, -3, 5, 1.7],
+
+        [14, 0, 4, 1.3],
+
+        [11, 17, 6, 2],
+
+        [-10, 17, 4, 1.3],
+
+        [-11, -18, 5, 1.4],
+
+        [13, -16, 4, 1.1],
+
+        [0, -25, 4, 1.25]
+
+    ];
+
+    function floorAt(px, pz) {
+
+        let ground = 0;
+
+        for (const [a, b, radius, height] of banks) {
+
+            const d = max(
+                abs(px - a),
+                abs(pz - b)
+            );
+
+            const rampHeight =
+                height *
+                min(
+                    1,
+                    (radius - d) /
+                    (radius * 0.78)
+                );
+
+            ground = max(
+                ground,
+                rampHeight
+            );
+        }
+
+        return ground;
+    }
+
+    // =====================================
+    // IMPROVED PUSHING CONTROLS
+    // =====================================
+
+    let finger = null;
+
+    for (const type of [
+        "pointerdown",
+        "pointerup",
+        "pointercancel"
+    ]) {
+
+        canvas.addEventListener(
+            type,
+            event => {
+
+                event.stopImmediatePropagation();
+
+                if (!event.isPrimary) return;
+
+                if (type === "pointerdown") {
+
+                    finger = event;
+
+                    canvas.setPointerCapture(
+                        event.pointerId
+                    );
+
+                    return;
+                }
+
+                const start = finger;
+
+                finger = null;
+
+                if (
+                    !start ||
+                    type === "pointercancel" ||
+                    jump
+                ) {
+                    return;
+                }
+
+                const dx =
+                    event.clientX - start.clientX;
+
+                const dy =
+                    event.clientY - start.clientY;
+
+                // Tap to ollie.
+
+                if (Math.hypot(dx, dy) < 18) {
+
+                    pop();
+
+                    return;
+                }
+
+                if (
+                    abs(dy) < 24 ||
+                    abs(dy) < abs(dx)
+                ) {
+                    return;
+                }
+
+                if (dy > 0) {
+
+                    // Diminishing pushing force
+                    // as the board gains speed.
+
+                    const pushPower =
+                        2.95 -
+                        0.15 * max(0, speed);
+
+                    speed = min(
+                        10,
+                        speed + pushPower
+                    );
+
+                    pushAnimation = 1;
+
+                } else {
+
+                    speed =
+                        Math.sign(speed) *
+                        max(0, abs(speed) - 4);
+                }
+
+                get("result").textContent = "";
+
+            },
+            true
+        );
+    }
+
+    // =====================================
+    // PHYSICS-BASED JUMPING
+    // =====================================
+
+    function takeoff(force) {
+
+        jump = {
+
+            start: performance.now(),
+
+            end: Infinity,
+
+            id: null,
+
+            test: false,
+
+            gesture: null
+        };
+
+        verticalSpeed = force;
+
+        get("result").textContent = "AIR";
+
+        get("feedback").textContent =
+            "Flick now";
+    }
+
+    pop = () => {
+
+        if (jump) return;
+
+        const jumpForce =
+            4.25 +
+            clamp(verticalSpeed, -0.5, 2);
+
+        takeoff(jumpForce);
+    };
+
+    // =====================================
+    // IMPROVED TRICK TIMING
+    // =====================================
+
+    performTrick = (
+        id,
+        direction,
+        test = false
+    ) => {
+
+        if (!jump || jump.id !== null) {
+            return;
+        }
+
+        const ground = floorAt(x, z);
+
+        const clearance = max(
+            0,
+            y - ground
+        );
+
+        const remaining = (
+
+            verticalSpeed +
+
+            Math.sqrt(
+
+                verticalSpeed * verticalSpeed +
+
+                2 * gravity * clearance
+            )
+
+        ) / gravity;
+
+        Object.assign(jump, {
+
+            id: id,
+
+            direction: direction,
+
+            test: test,
+
+            flip: clock,
+
+            duration: clamp(
+                remaining * 0.88,
+                0.30,
+                0.56
+            )
+        });
+
+        get("result").textContent =
+            tricks[id].name.toUpperCase();
+
+        get("feedback").textContent =
+            test
+                ? "Practice"
+                : "Flick detected ✓";
+    };
+
+    // =====================================
+    // MOVEMENT AND GRAVITY
+    // =====================================
+
+    function physics(dt, now) {
+
+        clock += dt;
+
+        const steering =
+            now - lastTilt < 500
+                ? tilt
+                : 0;
+
+        // Smoothly lean into turns.
+
+        lean += (
+
+            (jump ? 0 : steering) - lean
+
+        ) * (
+
+            1 - Math.exp(-9 * dt)
+        );
+
+        if (!jump) {
+
+            // Speed-dependent carving.
+
+            yaw +=
+
+                lean *
+                speed *
+                dt /
+
+                (3 + 0.25 * abs(speed));
+
+            // Determine the slope ahead.
+
+            const currentGround =
+                floorAt(x, z);
+
+            const aheadGround =
+                floorAt(
+
+                    x + 0.08 * sin(yaw),
+
+                    z + 0.08 * cos(yaw)
+                );
+
+            const slope =
+                (aheadGround - currentGround) /
+                0.08;
+
+            // Gravity on ramps.
+
+            speed -=
+
+                gravity *
+                slope *
+                dt /
+
+                (1 + slope * slope);
+
+            // Rolling resistance,
+            // air resistance and carving friction.
+
+            const drag =
+
+                0.20 +
+
+                0.006 * speed * speed +
+
+                0.35 * lean * lean;
+
+            speed =
+
+                Math.sign(speed) *
+
+                max(
+
+                    0,
+
+                    abs(speed) - drag * dt
+                );
+        }
+
+        // Move through the open world.
+
+        const travel = speed * dt;
+
+        x += sin(yaw) * travel;
+
+        z += cos(yaw) * travel;
+
+        distance += travel;
+
+        // Park boundaries.
+
+        if (
+            abs(x) > parkSize ||
+            abs(z) > parkSize
+        ) {
+
+            if (abs(x) > parkSize) {
+
+                yaw = -yaw;
+            }
+
+            if (abs(z) > parkSize) {
+
+                yaw = PI - yaw;
+            }
+
+            x = clamp(
+                x,
+                -parkSize,
+                parkSize
+            );
+
+            z = clamp(
+                z,
+                -parkSize,
+                parkSize
+            );
+
+            speed *= 0.62;
+        }
+
+        const ground = floorAt(x, z);
+
+        const slopeVelocity =
+            (ground - y) / dt;
+
+        // Launch off a ramp if the board
+        // carries enough upward momentum.
+
+        if (
+
+            !jump &&
+
+            verticalSpeed > 0.45 &&
+
+            verticalSpeed -
+            slopeVelocity > 0.35
+
+        ) {
+
+            takeoff(verticalSpeed);
+        }
+
+        if (jump) {
+
+            // Actual gravitational acceleration.
+
+            verticalSpeed -= gravity * dt;
+
+            y += verticalSpeed * dt;
+
+            // Landing collision.
+
+            if (y <= ground) {
+
+                const incompleteTrick =
+
+                    jump.id !== null &&
+
+                    clock - jump.flip <
+
+                    jump.duration * 0.93;
+
+                if (incompleteTrick) {
+
+                    speed *= 0.42;
+
+                    jump = null;
+
+                    get("result").textContent =
+                        "BAIL";
+
+                    get("feedback").textContent =
+                        "Flick earlier";
+
+                    get("feedback").style.color =
+                        "#ff7979";
+
+                } else {
+
+                    land();
+                }
+
+                landed = clock;
+
+                y = ground;
+
+                verticalSpeed = 0;
+            }
+
+        } else {
+
+            verticalSpeed = slopeVelocity;
+
+            y = ground;
+        }
+
+        // Board follows the angle of the ramp.
+
+        const frontHeight = floorAt(
+
+            x + 0.35 * sin(yaw),
+
+            z + 0.35 * cos(yaw)
+        );
+
+        const backHeight = floorAt(
+
+            x - 0.35 * sin(yaw),
+
+            z - 0.35 * cos(yaw)
+        );
+
+        const targetPitch = jump
+
+            ? clamp(
+                verticalSpeed * 0.045,
+                -0.14,
+                0.23
+            )
+
+            : Math.atan(
+                (frontHeight - backHeight) /
+                0.7
+            );
+
+        pitch +=
+
+            (targetPitch - pitch) *
+
+            (1 - Math.exp(-14 * dt));
+
+        // Smooth vertical camera movement.
+
+        cameraY +=
+
+            (ground - cameraY) *
+
+            (1 - Math.exp(-12 * dt));
+
+        pushAnimation = max(
+
+            0,
+
+            pushAnimation - 2.8 * dt
+        );
+    }
+
+    // =====================================
+    // OPEN SKATE PARK RENDERING
+    // =====================================
+
+    function drawPlaza() {
+
+        const s = sin(yaw);
+        const c = cos(yaw);
+
+        // Sky.
+
+        const sky = ctx.createLinearGradient(
+
+            0, 0,
+
+            0, horizon
+        );
+
+        sky.addColorStop(0, "#75c6ed");
+
+        sky.addColorStop(1, "#ffdaab");
+
+        ctx.fillStyle = sky;
+
+        ctx.fillRect(
+            0, 0,
+            width, height
+        );
+
+        // Sun.
+
+        circle(
+
+            "#fff2bf",
+
+            [
+                width *
+                (0.5 + 0.34 * sin(1 - yaw)),
+
+                horizon * 0.62
+            ],
+
+            height * 0.07
+        );
+
+        // Mountain scenery.
+
+        for (let layer = 0; layer < 2; layer++) {
+
+            const ridge = [
+                [0, horizon]
+            ];
+
+            for (
+                let i = 0;
+                i < width + 10;
+                i += 8
+            ) {
+
+                const angle =
+
+                    yaw +
+
+                    (i - width / 2) /
+
+                    focalLength;
+
+                ridge.push([
+
+                    i,
+
+                    horizon -
+
+                    height * (
+
+                        0.10 -
+
+                        0.04 * layer +
+
+                        0.03 * sin(
+                            12 * angle + layer
+                        ) +
+
+                        0.018 * cos(
+                            27 * angle
+                        )
+                    )
+                ]);
+            }
+
+            polygon(
+
+                layer
+                    ? "#50817b"
+                    : "#829cac",
+
+                ...ridge,
+
+                [width, horizon]
+            );
+        }
+
+        // Concrete ground.
+
+        ctx.fillStyle = "#d5cfc2";
+
+        ctx.fillRect(
+
+            0,
+
+            horizon,
+
+            width,
+
+            height
+        );
+
+        // World coordinates to camera coordinates.
+
+        function view(point) {
+
+            const a = point[0];
+            const b = point[1];
+            const elevation = point[2];
+
+            const dx = a - x;
+            const dz = b - z;
+
+            return [
+
+                dx * c - dz * s,
+
+                elevation - cameraY,
+
+                2 + dx * s + dz * c
+            ];
+        }
+
+        // Clip geometry behind the camera.
+
+        function face(color, ...world) {
+
+            const points = world.map(view);
+
+            const output = [];
+
+            let previous =
+                points[points.length - 1];
+
+            for (const point of points) {
+
+                if (
+
+                    (previous[2] < 0.45) !==
+
+                    (point[2] < 0.45)
+
+                ) {
+
+                    const t =
+
+                        (0.45 - previous[2]) /
+
+                        (point[2] - previous[2]);
+
+                    output.push(
+
+                        project(
+
+                            previous[0] +
+
+                            t * (
+                                point[0] -
+                                previous[0]
+                            ),
+
+                            previous[1] +
+
+                            t * (
+                                point[1] -
+                                previous[1]
+                            ),
+
+                            0.45
+                        )
+                    );
+                }
+
+                if (point[2] >= 0.45) {
+
+                    output.push(
+                        project(...point)
+                    );
+                }
+
+                previous = point;
+            }
+
+            if (output.length < 2) return;
+
+            if (world.length === 2) {
+
+                line(
+                    color,
+                    1,
+                    ...output
+                );
+
+            } else {
+
+                polygon(
+                    color,
+                    ...output
+                );
+            }
+        }
+
+        // =================================
+        // CONCRETE PAVEMENT
+        // =================================
+
+        for (let i = -30; i <= 30; i += 3) {
+
+            face(
+
+                "#b6b2aa",
+
+                [i, -30, 0],
+
+                [i, 30, 0]
+            );
+
+            face(
+
+                "#b6b2aa",
+
+                [-30, i, 0],
+
+                [30, i, 0]
+            );
+        }
+
+        // =================================
+        // PERIMETER WALLS AND PALM TREES
+        // =================================
+
+        for (let i = 0; i < 4; i++) {
+
+            const angle = i * PI / 2;
+
+            const edge = (t, r, h) => [
+
+                t * cos(angle) +
+                r * sin(angle),
+
+                r * cos(angle) -
+                t * sin(angle),
+
+                h
+            ];
+
+            for (
+                let j = -30;
+                j < 30;
+                j += 5
+            ) {
+
+                // Painted perimeter wall.
+
+                face(
+
+                    j % 10
+                        ? "#da6039"
+                        : "#30465b",
+
+                    edge(j, 30, 0),
+
+                    edge(j + 5, 30, 0),
+
+                    edge(j + 5, 30, 0.68),
+
+                    edge(j, 30, 0.68)
+                );
+
+                const palm = (d, h) =>
+
+                    edge(j + d, 33, h);
+
+                // Tree trunks.
+
+                face(
+
+                    "#73503e",
+
+                    palm(-0.14, 0),
+
+                    palm(0.14, 0),
+
+                    palm(0.1, 5),
+
+                    palm(-0.1, 5)
+                );
+
+                // Leaves.
+
+                for (let n = -2; n <= 2; n++) {
+
+                    face(
+
+                        "#216250",
+
+                        palm(0, 4.8),
+
+                        palm(
+                            n * 0.45,
+
+                            5.9 - abs(n) * 0.18
+                        ),
+
+                        palm(
+                            n * 0.92,
+
+                            5.5 - n * n * 0.34
+                        ),
+
+                        palm(n * 0.4, 5)
+                    );
+                }
+            }
+        }
+
+        // =================================
+        // RIDEABLE PYRAMID RAMPS
+        // =================================
+
+        const depth = point =>
+
+            (point[0] - x) * s +
+
+            (point[1] - z) * c;
+
+        const sortedBanks = [...banks].sort(
+
+            (a, b) => depth(b) - depth(a)
+        );
+
+        for (const bank of sortedBanks) {
+
+            const a = bank[0];
+            const b = bank[1];
+            const radius = bank[2];
+            const bankHeight = bank[3];
+
+            function ring(t) {
+
+                return [
+
+                    [-1, -1],
+
+                    [1, -1],
+
+                    [1, 1],
+
+                    [-1, 1]
+
+                ].map(([u, v]) => [
+
+                    a + radius * u * t,
+
+                    b + radius * v * t,
+
+                    bankHeight *
+                    (1 - t) /
+                    0.78
+                ]);
+            }
+
+            const outer = ring(1);
+            const inner = ring(0.22);
+            const stripe = ring(0.29);
+
+            const sides = [0, 1, 2, 3];
+
+            sides.sort((i, j) =>
+
+                depth(outer[j]) +
+
+                depth(outer[(j + 1) % 4]) -
+
+                depth(outer[i]) -
+
+                depth(outer[(i + 1) % 4])
+            );
+
+            const colors = [
+
+                "#b9b7b2",
+
+                "#9c9e9c",
+
+                "#cbc6bc",
+
+                "#aeaaa4"
+            ];
+
+            for (const i of sides) {
+
+                const j = (i + 1) % 4;
+
+                // Riding surface.
+
+                face(
+
+                    colors[i],
+
+                    outer[i],
+
+                    outer[j],
+
+                    inner[j],
+
+                    inner[i]
+                );
+
+                // Painted lip.
+
+                face(
+
+                    "#e3683f",
+
+                    stripe[i],
+
+                    stripe[j],
+
+                    inner[j],
+
+                    inner[i]
+                );
+            }
+
+            // Flat ramp top.
+
+            face(
+
+                "#ede0c8",
+
+                ...inner
+            );
+        }
+    }
+
+    // =====================================
+    // BOARD ANGLE AND LANDING COMPRESSION
+    // =====================================
+
+    const originalProject = project;
+
+    let renderingDeck = false;
+
+    project = (a, b, d) =>
+
+        originalProject(
+
+            a,
+
+            b + (
+                renderingDeck
+                    ? (d - 2) * pitch
+                    : 0
+            ),
+
+            d
+        );
+
+    // =====================================
+    // NEW GAME LOOP
+    // =====================================
+
+    let last = performance.now();
+
+    animate = now => {
+
+        let dt = clamp(
+
+            (now - last) / 1000,
+
+            0,
+
+            0.06
+        );
+
+        last = now;
+
+        // Identify the trick.
+
+        if (
+
+            jump &&
+
+            jump.id === null &&
+
+            jump.gesture &&
+
+            now - jump.gesture.time >= 105
+
+        ) {
+
+            const roll = jump.gesture.roll;
+            const spin = jump.gesture.spin;
+
+            let id = roll < 0 ? 1 : 0;
+
+            if (roll > 0 && spin) {
+
+                id = 3;
+
+            } else if (abs(spin) > abs(roll)) {
+
+                id = 2;
+            }
+
+            performTrick(
+
+                id,
+
+                Math.sign(spin) || 1
+            );
+        }
+
+        // Physics updates at up to 120 Hz.
+
+        while (dt > 0) {
+
+            const stepTime = min(
+
+                dt,
+
+                1 / 120
+            );
+
+            physics(stepTime, now);
+
+            dt -= stepTime;
+        }
+
+        drawPlaza();
+
+        let roll = 0;
+
+        let spin = baseSpin;
+
+        // Trick animation.
+
+        if (jump && jump.id !== null) {
+
+            const progress = clamp(
+
+                (clock - jump.flip) /
+
+                jump.duration,
+
+                0,
+
+                1
+            );
+
+            const eased =
+
+                progress *
+                progress *
+
+                (3 - 2 * progress);
+
+            roll =
+
+                tricks[jump.id].roll *
+
+                eased;
+
+            spin +=
+
+                tricks[jump.id].spin *
+
+                jump.direction *
+
+                eased;
+        }
+
+        renderingDeck = true;
+
+        const compression =
+
+            0.034 *
+
+            Math.exp(
+                -18 * (clock - landed)
+            );
+
+        // Board leans visibly while carving.
+
+        drawBoard(
+
+            y - cameraY - compression,
+
+            roll * RAD -
+
+            lean * 0.18 * cos(spin * RAD),
+
+            spin * RAD
+        );
+
+        renderingDeck = false;
+
+        get("speed").textContent =
+
+            Math.round(
+
+                abs(speed) * 2.237
+
+            ) + " MPH";
+
+        requestAnimationFrame(animate);
+    };
+
+    // Pause when leaving Safari.
+
+    document.addEventListener(
+        "visibilitychange",
+        () => {
+
+            if (document.hidden) {
+
+                y = floorAt(x, z);
+
+                jump = null;
+
+                speed = 0;
+
+                verticalSpeed = 0;
+
+                lean = 0;
+
+                tilt = 0;
+            }
+        }
+    );
+
+})();
+</script>
