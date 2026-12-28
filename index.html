@@ -1,0 +1,1118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#111315">
+<title>FLICK — Skateboarding</title>
+
+<style>
+* {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+}
+
+body {
+    margin: 0;
+    height: 100vh;
+    height: 100dvh;
+    background: #111315;
+    color: white;
+    font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    user-select: none;
+    -webkit-user-select: none;
+    padding-top: env(safe-area-inset-top);
+    padding-bottom: env(safe-area-inset-bottom);
+}
+
+header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 16px 20px;
+}
+
+.logo {
+    font-size: 32px;
+    font-weight: 1000;
+    font-style: italic;
+    letter-spacing: -2px;
+}
+
+.logo span {
+    color: #c5ff40;
+}
+
+#score {
+    text-align: right;
+    font-size: 24px;
+    font-weight: 800;
+}
+
+.score-label {
+    font-size: 10px;
+    color: #9a9da3;
+    letter-spacing: 2px;
+}
+
+.status-bar {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 0 20px 14px;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+#motionStatus {
+    color: #ffad52;
+}
+
+#flickStatus {
+    color: #92969c;
+}
+
+#playArea {
+    position: relative;
+    flex: 1;
+    min-height: 140px;
+    overflow: hidden;
+    background: linear-gradient(#d9e0e5, #f1f3f4);
+    touch-action: none;
+    cursor: pointer;
+    isolation: isolate;
+}
+
+#floor {
+    position: absolute;
+    top: 59%;
+    left: 0;
+    width: 100%;
+    height: 41%;
+    background:
+        linear-gradient(
+            to bottom,
+            #adb2b5,
+            #c8ccce
+        );
+    border-top: 3px solid #999fa3;
+}
+
+#floor::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background:
+        repeating-linear-gradient(
+            90deg,
+            transparent 0,
+            transparent 109px,
+            #00000010 110px,
+            transparent 112px
+        ),
+        repeating-linear-gradient(
+            0deg,
+            transparent 0,
+            transparent 69px,
+            #00000012 70px,
+            transparent 72px
+        );
+    transform: perspective(180px) rotateX(35deg) scale(1.7);
+    transform-origin: top center;
+}
+
+#trick {
+    position: absolute;
+    width: 100%;
+    top: 9%;
+    text-align: center;
+    color: #15191c;
+    font-size: clamp(28px, 9vw, 48px);
+    font-weight: 1000;
+    font-style: italic;
+    letter-spacing: -1.5px;
+    pointer-events: none;
+}
+
+#instruction {
+    position: absolute;
+    top: 23%;
+    width: 100%;
+    text-align: center;
+    color: #596066;
+    font-size: 14px;
+    font-weight: 600;
+    pointer-events: none;
+}
+
+#shadow {
+    position: absolute;
+    top: 79%;
+    left: 50%;
+    width: min(65vw, 290px);
+    height: 23px;
+    background: #00000050;
+    border-radius: 50%;
+    filter: blur(7px);
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+}
+
+/* Skateboard's position in the scene */
+
+#boardPosition {
+    position: absolute;
+    left: 50%;
+    top: 79%;
+    width: min(72vw, 320px);
+    aspect-ratio: 3.85;
+    perspective: 850px;
+    transform-style: preserve-3d;
+    pointer-events: none;
+}
+
+#board {
+    position: absolute;
+    inset: 0;
+    transform-style: preserve-3d;
+    will-change: transform;
+}
+
+/* Deck */
+
+.deck {
+    position: absolute;
+    inset: 0;
+    border-radius: 50% / 100%;
+    transform-style: preserve-3d;
+}
+
+.grip {
+    background:
+        radial-gradient(#ffffff18 0.7px, transparent 1px),
+        #242628;
+    background-size: 3px 3px;
+    border: 2px solid #17191a;
+    transform: translateZ(4px);
+    overflow: hidden;
+}
+
+.wood {
+    background: #c68b52;
+    border: 1px solid #8e5931;
+}
+
+.underside {
+    background: #c5ff40;
+    border: 2px solid #8eb62f;
+    transform: translateZ(-4px) rotateX(180deg);
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.graphic {
+    font-size: clamp(22px, 8vw, 38px);
+    color: #15191c;
+    font-style: italic;
+    font-weight: 1000;
+    letter-spacing: -2px;
+    transform: skewX(-8deg);
+}
+
+.grip-line {
+    position: absolute;
+    left: 70%;
+    top: 0;
+    width: 5px;
+    height: 100%;
+    background: #c5ff40;
+}
+
+.bolt {
+    position: absolute;
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: #92979b;
+    box-shadow: inset 0 0 2px #000;
+}
+
+/* Trucks and wheels */
+
+.truck {
+    position: absolute;
+    top: 17%;
+    height: 66%;
+    width: 12px;
+    background: linear-gradient(
+        90deg,
+        #777,
+        #e6e6e6,
+        #777
+    );
+    border: 1px solid #555;
+    border-radius: 4px;
+    transform: translateX(-50%) translateZ(-17px);
+    transform-style: preserve-3d;
+}
+
+.truck::before {
+    content: "";
+    position: absolute;
+    width: 22px;
+    height: 20px;
+    left: 50%;
+    top: 50%;
+    background: #9da3a8;
+    border: 1px solid #64686c;
+    border-radius: 4px;
+    transform: translate(-50%, -50%) translateZ(6px);
+}
+
+.wheel {
+    position: absolute;
+    width: 23px;
+    height: 23px;
+    border-radius: 50%;
+    background: radial-gradient(
+        circle,
+        #666 0 15%,
+        #b9b7af 16% 28%,
+        #f4efe0 29% 68%,
+        #c6bfae 69% 100%
+    );
+    border: 1px solid #77736a;
+    transform: translate(-50%, -50%)
+               translateZ(-19px)
+               rotateX(-90deg);
+    box-shadow: 0 0 2px #0004;
+}
+
+#hint {
+    position: absolute;
+    bottom: 5%;
+    width: 100%;
+    text-align: center;
+    font-size: 12px;
+    font-weight: 800;
+    color: #4f5559;
+    letter-spacing: 2px;
+    pointer-events: none;
+}
+
+/* Controls */
+
+.controls {
+    background: #111315;
+    padding: 17px 20px 20px;
+}
+
+.buttons {
+    display: flex;
+    gap: 10px;
+}
+
+button {
+    border: none;
+    border-radius: 12px;
+    font-family: inherit;
+    font-weight: 800;
+    font-size: 15px;
+    padding: 16px 12px;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+button:active {
+    transform: scale(0.97);
+}
+
+#enableMotion {
+    flex: 2;
+    background: #c5ff40;
+    color: #141810;
+}
+
+#enableMotion.enabled {
+    background: #263b2b;
+    color: #80e7a2;
+}
+
+#testFlip {
+    flex: 1;
+    background: #2b2e32;
+    color: white;
+}
+
+.settings {
+    margin-top: 17px;
+}
+
+.settings-label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 13px;
+    font-weight: 600;
+    margin-bottom: 6px;
+}
+
+#sensitivityValue {
+    color: #c5ff40;
+}
+
+input[type="range"] {
+    width: 100%;
+    accent-color: #c5ff40;
+    margin: 4px 0;
+    height: 24px;
+}
+
+#sensorReadout {
+    color: #92969c;
+    font-size: 12px;
+    text-align: center;
+    margin-top: 8px;
+    font-variant-numeric: tabular-nums;
+}
+
+#message {
+    font-size: 12px;
+    line-height: 1.4;
+    text-align: center;
+    color: #b0b4ba;
+    margin-top: 8px;
+}
+
+@media (max-height: 600px) {
+    header {
+        padding: 7px 16px;
+    }
+
+    .controls {
+        padding: 10px 16px;
+    }
+
+    .settings {
+        margin-top: 8px;
+    }
+
+    #instruction, #message {
+        display: none;
+    }
+
+    #boardPosition {
+        width: min(48vw, 220px);
+    }
+
+    #trick {
+        top: 3%;
+        font-size: 23px;
+    }
+}
+</style>
+</head>
+
+<body>
+
+<header>
+    <div class="logo">FLICK<span>.</span></div>
+    <div>
+        <div id="score">0</div>
+        <div class="score-label">KICKFLIPS</div>
+    </div>
+</header>
+
+<div class="status-bar">
+    <div id="motionStatus">● Motion off</div>
+    <div id="flickStatus">Waiting for flick</div>
+</div>
+
+<div id="playArea" aria-label="Tap to pop the skateboard">
+
+    <div id="floor"></div>
+
+    <div id="trick">TAP TO POP</div>
+
+    <div id="instruction">
+        Twist your wrist in midair
+    </div>
+
+    <div id="shadow"></div>
+
+    <div id="boardPosition">
+        <div id="board">
+
+            <div class="deck wood"></div>
+
+            <div class="deck grip" id="grip">
+                <div class="grip-line"></div>
+            </div>
+
+            <div class="deck underside">
+                <div class="graphic">FLICK.</div>
+            </div>
+
+            <div class="truck" style="left:22%"></div>
+            <div class="truck" style="left:78%"></div>
+
+            <div class="wheel" style="left:22%;top:18%"></div>
+            <div class="wheel" style="left:22%;top:82%"></div>
+            <div class="wheel" style="left:78%;top:18%"></div>
+            <div class="wheel" style="left:78%;top:82%"></div>
+
+        </div>
+    </div>
+
+    <div id="hint">TAP ANYWHERE TO JUMP</div>
+</div>
+
+<div class="controls">
+
+    <div class="buttons">
+        <button id="enableMotion">Enable Motion</button>
+        <button id="testFlip">Test Flip</button>
+    </div>
+
+    <div class="settings">
+        <div class="settings-label">
+            <label for="sensitivity">Flick sensitivity</label>
+            <span id="sensitivityValue">70%</span>
+        </div>
+
+        <input
+            id="sensitivity"
+            type="range"
+            min="1"
+            max="100"
+            value="70"
+        >
+    </div>
+
+    <div id="sensorReadout">
+        Twist speed 0°/s
+    </div>
+
+    <div id="message">
+        Hold your phone securely and give it a small wrist twist.
+    </div>
+
+</div>
+
+<script>
+"use strict";
+
+// ------------------------------------
+// GAME SETTINGS
+// ------------------------------------
+
+const JUMP_DURATION = 1050;
+const FLIP_DURATION = 470;
+const MIN_FLIP_DURATION = 320;
+const REST_ANGLE = 65;
+
+const playArea = document.getElementById("playArea");
+const board = document.getElementById("board");
+const boardPosition = document.getElementById("boardPosition");
+const shadow = document.getElementById("shadow");
+const trick = document.getElementById("trick");
+const instruction = document.getElementById("instruction");
+const hint = document.getElementById("hint");
+const scoreElement = document.getElementById("score");
+
+const motionButton = document.getElementById("enableMotion");
+const testButton = document.getElementById("testFlip");
+const motionStatus = document.getElementById("motionStatus");
+const flickStatus = document.getElementById("flickStatus");
+const sensitivity = document.getElementById("sensitivity");
+const sensitivityValue = document.getElementById("sensitivityValue");
+const sensorReadout = document.getElementById("sensorReadout");
+const message = document.getElementById("message");
+
+// ------------------------------------
+// GAME STATE
+// ------------------------------------
+
+let motionEnabled = false;
+let airborne = false;
+let flipping = false;
+let testMode = false;
+
+let jumpStart = 0;
+let jumpEnd = 0;
+let flipStart = 0;
+let flipDuration = FLIP_DURATION;
+let flipDirection = 1;
+let landingTime = -1000;
+let score = 0;
+
+let previousOrientation = null;
+let lastReadout = 0;
+let lastSensorTime = 0;
+let motionTimer = null;
+let flickTimer = null;
+let resultTimer = null;
+
+let flickThreshold = 85;
+
+// ------------------------------------
+// ADD SKATEBOARD DETAILS
+// ------------------------------------
+
+const grip = document.getElementById("grip");
+
+for (const x of [19, 25, 75, 81]) {
+    for (const y of [33, 67]) {
+        const bolt = document.createElement("div");
+        bolt.className = "bolt";
+        bolt.style.left = x + "%";
+        bolt.style.top = y + "%";
+        grip.appendChild(bolt);
+    }
+}
+
+// Add thin layers to give the deck thickness.
+
+for (let depth = -3; depth <= 3; depth++) {
+    if (depth === 0) continue;
+
+    const layer = document.createElement("div");
+    layer.className = "deck wood";
+    layer.style.transform = `translateZ(${depth}px)`;
+
+    if (depth === -2 || depth === 2) {
+        layer.style.background = "#a56d40";
+    }
+
+    board.prepend(layer);
+}
+
+// ------------------------------------
+// SENSITIVITY
+// ------------------------------------
+
+function updateSensitivity() {
+    const value = Number(sensitivity.value);
+
+    // Higher sensitivity requires less wrist speed.
+    // Range is approximately 40 to 190 degrees/sec.
+
+    flickThreshold = 190 - value * 1.5;
+
+    sensitivityValue.textContent = value + "%";
+}
+
+sensitivity.addEventListener("input", updateSensitivity);
+updateSensitivity();
+
+// ------------------------------------
+// MOTION PERMISSION
+// ------------------------------------
+
+motionButton.addEventListener("click", async () => {
+    if (motionEnabled) return;
+
+    if (!window.isSecureContext) {
+        motionStatus.textContent = "● HTTPS required";
+        message.textContent =
+            "Open this game using your HTTPS GitHub Pages link.";
+        return;
+    }
+
+    if (!window.DeviceOrientationEvent) {
+        motionStatus.textContent = "● Motion unavailable";
+        message.textContent =
+            "Motion sensors are unavailable in this browser.";
+        return;
+    }
+
+    motionButton.disabled = true;
+    motionButton.textContent = "Connecting…";
+
+    try {
+        // iPhone Safari requires permission from a button tap.
+        // Orientation permission gives us the phone's rotation.
+
+        if (
+            typeof DeviceOrientationEvent.requestPermission
+            === "function"
+        ) {
+            const permission =
+                await DeviceOrientationEvent.requestPermission();
+
+            if (permission !== "granted") {
+                throw new Error("Permission denied");
+            }
+        }
+
+        previousOrientation = null;
+
+        window.removeEventListener(
+            "deviceorientation",
+            handleOrientation
+        );
+
+        window.addEventListener(
+            "deviceorientation",
+            handleOrientation,
+            { passive: true }
+        );
+
+        motionStatus.textContent = "● Connecting…";
+        motionStatus.style.color = "#ffad52";
+
+        message.textContent =
+            "Waiting for motion sensor data…";
+
+        clearTimeout(motionTimer);
+
+        motionTimer = setTimeout(() => {
+            if (!motionEnabled) {
+                motionStatus.textContent = "● No sensor data";
+                motionButton.disabled = false;
+                motionButton.textContent = "Retry Motion";
+
+                message.textContent =
+                    "Check Safari motion permissions and try again.";
+            }
+        }, 3000);
+
+    } catch (error) {
+        motionStatus.textContent = "● Motion denied";
+        motionStatus.style.color = "#ff7373";
+        motionButton.disabled = false;
+        motionButton.textContent = "Retry Motion";
+
+        message.textContent =
+            "Allow motion access in Safari, then try again.";
+    }
+});
+
+// ------------------------------------
+// PHONE ROTATION DETECTION
+// ------------------------------------
+
+// Convert the phone's orientation into its physical axes.
+// The phone's Y axis runs from its bottom to its top.
+// Measuring rotation around that axis lets a small wrist
+// twist trigger a full skateboard kickflip.
+
+function getPhoneAxes(alpha, beta, gamma) {
+    const radians = Math.PI / 180;
+
+    const a = alpha * radians;
+    const b = beta * radians;
+    const g = gamma * radians;
+
+    const ca = Math.cos(a);
+    const sa = Math.sin(a);
+    const cb = Math.cos(b);
+    const sb = Math.sin(b);
+    const cg = Math.cos(g);
+    const sg = Math.sin(g);
+
+    return {
+        x: [
+            ca * cg - sa * sb * sg,
+            sa * cg + ca * sb * sg,
+            -cb * sg
+        ],
+
+        z: [
+            ca * sg + sa * sb * cg,
+            sa * sg - ca * sb * cg,
+            cb * cg
+        ]
+    };
+}
+
+function dotProduct(a, b) {
+    return a[0] * b[0]
+         + a[1] * b[1]
+         + a[2] * b[2];
+}
+
+function handleOrientation(event) {
+    if (
+        !Number.isFinite(event.alpha) ||
+        !Number.isFinite(event.beta) ||
+        !Number.isFinite(event.gamma)
+    ) {
+        return;
+    }
+
+    const now = performance.now();
+
+    lastSensorTime = now;
+
+    if (!motionEnabled) {
+        motionEnabled = true;
+        clearTimeout(motionTimer);
+
+        motionStatus.textContent = "● Motion enabled";
+        motionStatus.style.color = "#80e7a2";
+
+        motionButton.textContent = "Motion Enabled ✓";
+        motionButton.classList.add("enabled");
+        motionButton.disabled = true;
+
+        message.textContent =
+            "Tap to pop, then quickly twist your wrist.";
+    }
+
+    const axes = getPhoneAxes(
+        event.alpha,
+        event.beta,
+        event.gamma
+    );
+
+    if (previousOrientation) {
+        const elapsed =
+            (now - previousOrientation.time) / 1000;
+
+        if (elapsed >= 0.004 && elapsed < 0.15) {
+            const twistRadians = Math.atan2(
+                dotProduct(previousOrientation.axes.x, axes.z),
+                dotProduct(previousOrientation.axes.z, axes.z)
+            );
+
+            const twistDegrees =
+                twistRadians * 180 / Math.PI;
+
+            const twistSpeed = twistDegrees / elapsed;
+
+            if (now - lastReadout > 70) {
+                sensorReadout.textContent =
+                    "Twist speed " +
+                    Math.round(Math.abs(twistSpeed)) +
+                    "°/s · Trigger " +
+                    Math.round(flickThreshold) +
+                    "°/s";
+
+                lastReadout = now;
+            }
+
+            // One flick per jump.
+            // The phone only needs to cross the threshold.
+            // The game completes the full rotation.
+
+            if (
+                airborne &&
+                !flipping &&
+                now < jumpEnd &&
+                now - jumpStart > 40 &&
+                Math.abs(twistSpeed) >= flickThreshold &&
+                Math.abs(twistDegrees) < 45
+            ) {
+                startFlip(
+                    Math.sign(twistSpeed),
+                    false,
+                    now
+                );
+            }
+        }
+    }
+
+    previousOrientation = {
+        axes: axes,
+        time: now
+    };
+}
+
+// ------------------------------------
+// JUMP
+// ------------------------------------
+
+function pop() {
+    if (airborne) return;
+
+    const now = performance.now();
+
+    airborne = true;
+    flipping = false;
+    testMode = false;
+
+    jumpStart = now;
+    jumpEnd = now + JUMP_DURATION;
+
+    clearTimeout(resultTimer);
+    clearTimeout(flickTimer);
+
+    trick.textContent = "POP!";
+    instruction.textContent = "Flick now!";
+    hint.textContent = "AIRBORNE";
+
+    flickStatus.textContent = "Listening for flick…";
+    flickStatus.style.color = "#ffcf66";
+}
+
+playArea.addEventListener("pointerdown", event => {
+    event.preventDefault();
+    pop();
+});
+
+// ------------------------------------
+// KICKFLIP
+// ------------------------------------
+
+function startFlip(direction = 1, isTest = false, now = performance.now()) {
+    if (!airborne || flipping || now >= jumpEnd) {
+        return;
+    }
+
+    flipping = true;
+    testMode = isTest;
+
+    flipStart = now;
+    flipDirection = direction || 1;
+
+    // Allow a late flick to finish before landing.
+
+    jumpEnd = Math.max(
+        jumpEnd,
+        flipStart + MIN_FLIP_DURATION
+    );
+
+    flipDuration = Math.min(
+        FLIP_DURATION,
+        jumpEnd - flipStart
+    );
+
+    trick.textContent = "KICKFLIP!";
+    instruction.textContent = "360°";
+    hint.textContent = "FLIPPING";
+
+    flickStatus.textContent = isTest
+        ? "Test flip"
+        : "✓ Flick detected!";
+
+    flickStatus.style.color = "#c5ff40";
+
+    clearTimeout(flickTimer);
+
+    flickTimer = setTimeout(() => {
+        flickStatus.textContent = "Waiting for flick";
+        flickStatus.style.color = "#92969c";
+    }, 2200);
+}
+
+// ------------------------------------
+// TEST BUTTON
+// ------------------------------------
+
+testButton.addEventListener("click", () => {
+    if (!airborne) {
+        pop();
+    }
+
+    startFlip(1, true);
+});
+
+// ------------------------------------
+// LANDING
+// ------------------------------------
+
+function land(now) {
+    airborne = false;
+    landingTime = now;
+
+    if (flipping) {
+        if (!testMode) {
+            score++;
+            scoreElement.textContent = score;
+        }
+
+        trick.textContent = "LANDED!";
+        instruction.textContent = testMode
+            ? "Test kickflip"
+            : "Kickflip +1";
+
+    } else {
+        trick.textContent = "OLLIE";
+        instruction.textContent = "Try adding a wrist flick";
+
+        flickStatus.textContent = "No flick detected";
+        flickStatus.style.color = "#92969c";
+    }
+
+    flipping = false;
+    hint.textContent = "TAP TO JUMP AGAIN";
+
+    clearTimeout(resultTimer);
+
+    resultTimer = setTimeout(() => {
+        if (!airborne) {
+            trick.textContent = "TAP TO POP";
+            instruction.textContent =
+                "Twist your wrist in midair";
+        }
+    }, 1200);
+}
+
+// ------------------------------------
+// ANIMATION
+// ------------------------------------
+
+function animate(now) {
+    let height = 0;
+    let rotation = 0;
+    let tilt = 0;
+    let jumpProgress = 0;
+
+    const maxHeight = playArea.clientHeight * 0.39;
+
+    if (airborne) {
+        if (now >= jumpEnd) {
+            land(now);
+        } else {
+            const elapsed = now - jumpStart;
+
+            jumpProgress = Math.min(
+                elapsed / JUMP_DURATION,
+                1
+            );
+
+            // Parabolic jump with natural acceleration.
+
+            height =
+                4 *
+                maxHeight *
+                jumpProgress *
+                (1 - jumpProgress);
+
+            // Slight nose lift during takeoff.
+
+            tilt =
+                -13 *
+                Math.sin(jumpProgress * Math.PI * 2) *
+                (1 - jumpProgress);
+
+            if (flipping) {
+                const flipProgress = Math.min(
+                    Math.max(
+                        (now - flipStart) / flipDuration,
+                        0
+                    ),
+                    1
+                );
+
+                // Smooth rotation with a little easing.
+
+                const eased =
+                    flipProgress * flipProgress *
+                    (3 - 2 * flipProgress);
+
+                rotation = 360 * eased * flipDirection;
+
+                // Keep the board clear of the ground
+                // when the player flicks very late.
+
+                const clearance =
+                    Math.sin(flipProgress * Math.PI) * 55;
+
+                height = Math.max(height, clearance);
+            }
+        }
+    }
+
+    // Small bounce on landing.
+
+    const sinceLanding = now - landingTime;
+
+    if (!airborne && sinceLanding < 160) {
+        height =
+            Math.sin(sinceLanding / 160 * Math.PI) *
+            7;
+    }
+
+    const boardWidth = boardPosition.offsetWidth;
+    const boardHeight = boardWidth / 3.85;
+
+    // Position the wheels against the floor.
+
+    const wheelOffset =
+        boardHeight * 0.32 *
+        Math.cos(REST_ANGLE * Math.PI / 180) +
+        19 * Math.sin(REST_ANGLE * Math.PI / 180) +
+        11;
+
+    boardPosition.style.transform =
+        `translate(-50%, -50%)
+         translateY(${-height - wheelOffset}px)
+         rotateZ(${tilt}deg)`;
+
+    board.style.transform =
+        `rotateX(${REST_ANGLE + rotation}deg)`;
+
+    const heightRatio = Math.min(
+        height / Math.max(maxHeight, 1),
+        1
+    );
+
+    shadow.style.transform =
+        `translate(-50%, -50%)
+         scale(${1 - heightRatio * 0.36})`;
+
+    shadow.style.opacity =
+        1 - heightRatio * 0.65;
+
+    requestAnimationFrame(animate);
+}
+
+requestAnimationFrame(animate);
+
+// ------------------------------------
+// SAFARI BACKGROUND HANDLING
+// ------------------------------------
+
+document.addEventListener("visibilitychange", () => {
+    previousOrientation = null;
+
+    if (document.hidden) {
+        airborne = false;
+        flipping = false;
+
+        trick.textContent = "TAP TO POP";
+        instruction.textContent =
+            "Twist your wrist in midair";
+
+        hint.textContent = "TAP ANYWHERE TO JUMP";
+    }
+});
+
+// Detect an interrupted motion sensor stream.
+
+setInterval(() => {
+    if (
+        motionEnabled &&
+        !document.hidden &&
+        performance.now() - lastSensorTime > 3000
+    ) {
+        motionEnabled = false;
+        previousOrientation = null;
+
+        motionStatus.textContent = "● Motion paused";
+        motionStatus.style.color = "#ffad52";
+
+        motionButton.disabled = false;
+        motionButton.classList.remove("enabled");
+        motionButton.textContent = "Retry Motion";
+
+        message.textContent =
+            "Motion data stopped. Tap Retry Motion.";
+    }
+}, 1000);
+
+// Prevent long presses from opening a context menu.
+
+playArea.addEventListener("contextmenu", event => {
+    event.preventDefault();
+});
+</script>
+
+</body>
+</html>
